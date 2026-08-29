@@ -1,0 +1,8 @@
+node_modules/
+dist/
+
+# Cached upstream downloads: star catalogues and full-resolution plate scans.
+vendor/
+
+# Screenshot harness output. Curated copies live in meta-display/docs/img/.
+shots/
