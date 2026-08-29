@@ -1,0 +1,270 @@
+/*
+ * Additive display: pure black is transparent, so the page ground is #000 and everything
+ * visible is a shade of red. Minimum sizes follow the MRBD guidelines (16px body text,
+ * 88px interactive targets, visible focus ring, no scrolling anywhere).
+ */
+
+/*
+ * Every colour is pure red channel — no green, no blue. Rods are nearly blind to deep red
+ * but very sensitive to the green and blue that a "reddish" colour smuggles in, so mixing
+ * any in would give up the night vision this whole design exists to protect.
+ *
+ * These are fallbacks only: src/theme.ts overwrites all of them at boot with values scaled
+ * by the current brightness setting.
+ */
+:root {
+  --red: rgb(77, 0, 0);
+  --red-soft: rgb(66, 0, 0);
+  --red-dim: rgb(39, 0, 0);
+  --red-faint: rgba(57, 0, 0, 0.3);
+  --art-opacity: 0.3;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 600px;
+  height: 600px;
+  overflow: hidden;
+  background: #000;
+  color: var(--red-soft);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: none;
+  user-select: none;
+}
+
+#app {
+  position: relative;
+  width: 600px;
+  height: 600px;
+}
+
+#sky {
+  position: absolute;
+  inset: 0;
+}
+
+#screen {
+  position: absolute;
+  inset: 0;
+}
+
+#screen:empty {
+  pointer-events: none;
+}
+
+.screen {
+  width: 600px;
+  height: 600px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: #000;
+  padding: 24px;
+  text-align: center;
+}
+
+.screen h1 {
+  font-size: 40px;
+  font-weight: 300;
+  letter-spacing: 10px;
+  color: var(--red);
+  text-transform: uppercase;
+}
+
+.screen .tagline {
+  font-size: 17px;
+  color: var(--red-dim);
+}
+
+.screen .hint {
+  font-size: 16px;
+  color: var(--red-dim);
+}
+
+.focusable {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88px;
+  min-width: 320px;
+  border: 1px dotted var(--red-faint);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--red-soft);
+  font-family: inherit;
+  font-size: 22px;
+  letter-spacing: 2px;
+  cursor: pointer;
+  outline: none;
+}
+
+/*
+ * Focus is shown with a solid border rather than a glow. A box-shadow would light a large
+ * block of pixels to say something a 2px outline already says.
+ */
+.focusable:focus {
+  border: 2px solid var(--red);
+  color: var(--red);
+}
+
+.focusable.subtle {
+  min-height: 66px;
+  font-size: 17px;
+}
+
+.selector-value {
+  min-width: 180px;
+  display: inline-block;
+}
+
+.selector-arrows {
+  color: var(--red-dim);
+  font-size: 18px;
+  padding: 0 14px;
+}
+
+.status-line {
+  font-size: 16px;
+  color: var(--red-dim);
+  min-height: 20px;
+}
+
+.error-text {
+  font-size: 18px;
+  color: var(--red);
+  max-width: 480px;
+  line-height: 1.5;
+}
+
+/* ---- detail (lore) view ---- */
+
+.detail {
+  width: 600px;
+  height: 600px;
+  overflow: hidden;
+  background: #000;
+  position: relative;
+}
+
+.detail-scroll {
+  padding: 16px 40px 64px;
+  transition: transform 120ms linear;
+  will-change: transform;
+}
+
+.detail h2 {
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: 4px;
+  color: var(--red);
+  text-transform: uppercase;
+}
+
+.detail .genitive {
+  font-size: 16px;
+  color: var(--red-dim);
+  margin: 2px 0 12px;
+}
+
+/*
+ * Cap the art's height rather than only its width: a portrait plate at full width would push
+ * every word of the lore off the bottom, so the first thing the reader sees would be a
+ * picture with no explanation and no sign that text follows.
+ */
+/*
+ * The plate is by far the largest light source in the app — tens of thousands of lit pixels
+ * against a few thousand for the sky view — so it carries the brightness setting directly.
+ * Opacity over a black ground is a true dimmer here, since black emits nothing.
+ */
+.detail .art {
+  max-width: 520px;
+  max-height: 360px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto 16px;
+  border: 1px dotted var(--red-faint);
+  opacity: var(--art-opacity);
+}
+
+.detail .lore {
+  font-size: 18px;
+  line-height: 1.55;
+  color: var(--red-soft);
+  text-align: left;
+}
+
+.detail .attribution {
+  margin-top: 14px;
+  font-size: 14px;
+  color: var(--red-dim);
+  text-align: left;
+}
+
+.detail .scrollbar {
+  position: absolute;
+  right: 6px;
+  top: 0;
+  width: 3px;
+  background: var(--red-faint);
+  border-radius: 2px;
+}
+
+/* Anchored to the very bottom so scrolling text cannot peek out beneath it. */
+.detail .back-hint {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 15px;
+  color: var(--red-dim);
+  background: #000;
+  padding: 10px 0 12px;
+}
+
+/* ---- welcome ---- */
+
+.welcome {
+  gap: 12px;
+  padding: 22px 34px;
+  justify-content: center;
+}
+
+.welcome h1 {
+  font-size: 34px;
+}
+
+.welcome .tagline {
+  margin-bottom: 4px;
+}
+
+.welcome-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  max-width: 500px;
+}
+
+.welcome-notes .note {
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--red-soft);
+  border-left: 1px dotted var(--red-faint);
+  padding-left: 12px;
+}
+
+.welcome-notes b {
+  color: var(--red);
+  font-weight: 600;
+}

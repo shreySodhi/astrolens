@@ -1,0 +1,204 @@
+/**
+ * The sky view: the names of stars the eye can actually see tonight.
+ *
+ * No star icons — a name, with a tiny anchor dot, IS the star's presence. Drawing a symbol
+ * for every catalogued star would light thousands of pixels to say what the real sky already
+ * says better.
+ *
+ * Draw order: labels -> reticle -> HUD.
+ */
+
+import type { Mat3 } from '@core/mat3.js';
+import { RAD } from '@core/time.js';
+import type { SkyCatalog } from '../catalog3.js';
+import type { Projector, ProjectedPoint } from '../projector.js';
+import { TextStamper, type TextStamp } from '../dither.js';
+import type { SkyConditions } from '../visibility.js';
+import { ink } from '../theme.js';
+import {
+  CENTER_X, CENTER_Y, LABEL_ANCHOR_DOT, LABEL_ANCHOR_RADIUS_PX,
+  LABEL_FONT_PX, LABEL_MAX_ON_SCREEN, VIEW,
+} from '../config.js';
+
+export interface LabelCandidate {
+  star: number;
+  name: string;
+  mag: number;
+}
+
+/** Named stars, brightest first, so the label loop can stop at the limiting magnitude. */
+export function buildLabelCandidates(cat: SkyCatalog): LabelCandidate[] {
+  return cat.names
+    .map((n) => ({ star: n.star, name: n.name, mag: cat.mag[n.star]! }))
+    .sort((a, b) => a.mag - b.mag);
+}
+
+const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** A piece of laid-out UI text: where it goes, and the space it claims. */
+interface ChromeItem {
+  stamp: TextStamp;
+  x: number;
+  y: number;
+  box: Box;
+}
+
+/** Breathing room around chrome text, both for the clear-behind and for label avoidance. */
+const PAD = 4;
+
+function overlaps(a: Box, boxes: Box[]): boolean {
+  for (const b of boxes) {
+    if (a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y) return true;
+  }
+  return false;
+}
+
+export interface SkyFrameInput {
+  view: Mat3;
+  total: Mat3;
+  up: Float64Array;
+  conditions: SkyConditions;
+  /** Extra line under the HUD. Empty for none. */
+  banner: string;
+}
+
+export class SkyRenderer {
+  private readonly point: ProjectedPoint = { x: 0, y: 0, ok: false };
+  private readonly labelBoxes: Box[] = [];
+
+  constructor(
+    private readonly ctx: CanvasRenderingContext2D,
+    private readonly projector: Projector,
+    private readonly stamper: TextStamper,
+    private readonly labels: LabelCandidate[],
+  ) {}
+
+  render(frame: SkyFrameInput): void {
+    const { ctx } = this;
+    ctx.clearRect(0, 0, VIEW.widthPx, VIEW.heightPx);
+
+    // Chrome is laid out first so star labels can treat it as occupied space, then drawn
+    // last so it sits on top.
+    const chrome = this.layoutChrome(frame);
+    this.drawLabels(frame, chrome.map((c) => c.box));
+    this.drawReticle();
+    this.drawChrome(chrome);
+  }
+
+  private drawLabels(frame: SkyFrameInput, reserved: Box[]): void {
+    const { ctx, projector, stamper } = this;
+    const limit = frame.conditions.limitingMag;
+    const boxes = this.labelBoxes;
+    boxes.length = 0;
+    boxes.push(...reserved);
+    let placed = 0;
+
+    for (const cand of this.labels) {
+      if (cand.mag > limit) break; // sorted brightest-first
+      if (placed >= LABEL_MAX_ON_SCREEN) break;
+      if (!projector.projectStar(frame.total, frame.up, cand.star, this.point)) continue;
+
+      const px = this.point.x;
+      const py = this.point.y;
+      // Fade labels toward the edge of the view so the boresight area reads first.
+      const edge = Math.hypot(px - CENTER_X, py - CENTER_Y) / CENTER_X;
+      const alpha = edge < 0.6 ? 1 : Math.max(0.35, 1 - (edge - 0.6) * 1.6);
+
+      const stamp = stamper.get(cand.name, LABEL_FONT_PX, ink('label'));
+      const box: Box = { x: px + 6, y: py - stamp.height / 2, w: stamp.width, h: stamp.height };
+      // Flip to the left of the star rather than run off the edge.
+      if (box.x + box.w > VIEW.widthPx - PAD) box.x = px - 6 - stamp.width;
+      if (box.x < PAD) continue; // no room on either side
+      if (overlaps(box, boxes)) continue;
+      boxes.push(box);
+      placed++;
+
+      if (LABEL_ANCHOR_DOT) {
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = ink('label');
+        const r = LABEL_ANCHOR_RADIUS_PX;
+        ctx.fillRect(px - r, py - r, r * 2, r * 2);
+        ctx.globalAlpha = 1;
+      }
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(stamp.canvas, Math.round(box.x), Math.round(box.y));
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /** Small dotted circle marking the display boresight. */
+  private drawReticle(): void {
+    const { ctx } = this;
+    ctx.fillStyle = ink('reticle');
+    ctx.globalAlpha = 0.7;
+    const r = 7;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.fillRect(CENTER_X + Math.cos(a) * r - 1, CENTER_Y + Math.sin(a) * r - 1, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** Positions every piece of chrome and returns it with the box each one occupies. */
+  private layoutChrome(frame: SkyFrameInput): ChromeItem[] {
+    const { stamper } = this;
+    const items: ChromeItem[] = [];
+
+    const add = (
+      text: string, px: number, color: string, x: number, y: number, center: boolean,
+    ): void => {
+      const stamp = stamper.get(text, px, color);
+      const left = center ? x - stamp.width / 2 : x;
+      items.push({
+        stamp,
+        x: Math.round(left),
+        y: Math.round(y - stamp.baseline),
+        box: { x: left - PAD, y: y - stamp.baseline - PAD, w: stamp.width + PAD * 2, h: stamp.height + PAD * 2 },
+      });
+    };
+
+    // HUD: pointing direction from the head boresight (row 2 of the view matrix, in ENU).
+    const east = frame.view[6], north = frame.view[7], upc = frame.view[8];
+    let az = Math.atan2(east, north) * RAD;
+    if (az < 0) az += 360;
+    const alt = Math.asin(Math.max(-1, Math.min(1, upc))) * RAD;
+    const compass = COMPASS[Math.round(az / 22.5) % 16]!;
+
+    // Publish the pointing so it can be read back without OCR'ing the canvas — used by
+    // tools/track-check.mjs and handy when debugging the sensor frame on the glasses.
+    (window as unknown as { __astroPointing?: { az: number; alt: number } }).__astroPointing =
+      { az, alt };
+
+    add(`${compass} ${az.toFixed(0)}°`, 16, ink('hud'), 12, 24, false);
+
+    const altText = `${alt >= 0 ? '+' : ''}${alt.toFixed(0)}°`;
+    add(altText, 16, ink('hud'), VIEW.widthPx - 12 - stamper.get(altText, 16, ink('hud')).width, 24, false);
+
+    if (frame.conditions.overcast) {
+      add('overcast — few stars visible', 16, ink('hud'), CENTER_X, 24, true);
+    }
+    if (frame.banner.length > 0) {
+      add(frame.banner, 16, ink('hud'), CENTER_X, 52, true);
+    }
+
+    if (frame.conditions.sunAltRad * RAD > 0) {
+      add('daylight — stars hidden', 16, ink('hud'), CENTER_X, 582, true);
+    }
+
+    return items;
+  }
+
+  private drawChrome(items: ChromeItem[]): void {
+    const { ctx } = this;
+    for (const item of items) {
+      ctx.drawImage(item.stamp.canvas, item.x, item.y);
+    }
+  }
+}
