@@ -1,22 +1,19 @@
 /**
- * The sky view: the names of stars the eye can actually see tonight.
- *
- * No star icons — a name, with a tiny anchor dot, IS the star's presence. Drawing a symbol
- * for every catalogued star would light thousands of pixels to say what the real sky already
- * says better.
- *
- * Draw order: labels -> reticle -> HUD.
+ * The sky view: dotted constellation wireframes + star names for stars the eye can actually
+ * see tonight. No star icons — a name (with a tiny anchor dot) IS the star's presence.
+ * Draw order: wireframes -> labels -> reticle -> focus plate -> HUD.
  */
 
 import type { Mat3 } from '@core/mat3.js';
 import { RAD } from '@core/time.js';
 import type { SkyCatalog } from '../catalog3.js';
 import type { Projector, ProjectedPoint } from '../projector.js';
-import { TextStamper, type TextStamp } from '../dither.js';
+import { stampDottedSegment, TextStamper, type TextStamp } from '../dither.js';
 import type { SkyConditions } from '../visibility.js';
 import { ink } from '../theme.js';
 import {
-  CENTER_X, CENTER_Y, LABEL_ANCHOR_DOT, LABEL_ANCHOR_RADIUS_PX,
+  CENTER_X, CENTER_Y, DOT_RADIUS_FOCUS_PX, DOT_RADIUS_PX,
+  DOT_SPACING_FOCUS_PX, DOT_SPACING_PX, LABEL_ANCHOR_DOT, LABEL_ANCHOR_RADIUS_PX,
   LABEL_FONT_PX, LABEL_MAX_ON_SCREEN, VIEW,
 } from '../config.js';
 
@@ -65,7 +62,8 @@ export interface SkyFrameInput {
   total: Mat3;
   up: Float64Array;
   conditions: SkyConditions;
-  /** Extra line under the HUD. Empty for none. */
+  focused: number;
+  /** Extra line under the HUD, e.g. calibration instructions. Empty for none. */
   banner: string;
 }
 
@@ -75,14 +73,38 @@ export class SkyRenderer {
 
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
+    private readonly cat: SkyCatalog,
     private readonly projector: Projector,
     private readonly stamper: TextStamper,
     private readonly labels: LabelCandidate[],
   ) {}
 
+  /** Expects the caller to have run `projector.projectVertices` (focus selection needs it first). */
   render(frame: SkyFrameInput): void {
-    const { ctx } = this;
+    const { ctx, cat, projector } = this;
     ctx.clearRect(0, 0, VIEW.widthPx, VIEW.heightPx);
+
+    // Wireframes: dotted, focused constellation denser and brighter.
+    for (let c = 0; c < cat.constellations.length; c++) {
+      const info = cat.constellations[c]!;
+      const focused = c === frame.focused;
+      ctx.fillStyle = focused ? ink('lineFocus') : ink('line');
+      ctx.globalAlpha = focused ? 1 : 0.8;
+      const spacing = focused ? DOT_SPACING_FOCUS_PX : DOT_SPACING_PX;
+      const radius = focused ? DOT_RADIUS_FOCUS_PX : DOT_RADIUS_PX;
+      const end = info.segStart + info.segCount;
+      for (let s = info.segStart; s < end; s++) {
+        if (!projector.segmentDrawable(s)) continue;
+        const a = cat.segA[s]!, b = cat.segB[s]!;
+        stampDottedSegment(
+          ctx,
+          projector.vertexX[a]!, projector.vertexY[a]!,
+          projector.vertexX[b]!, projector.vertexY[b]!,
+          spacing, radius,
+        );
+      }
+    }
+    ctx.globalAlpha = 1;
 
     // Chrome is laid out first so star labels can treat it as occupied space, then drawn
     // last so it sits on top.
@@ -90,6 +112,8 @@ export class SkyRenderer {
     this.drawLabels(frame, chrome.map((c) => c.box));
     this.drawReticle();
     this.drawChrome(chrome);
+
+    projector.endFrame();
   }
 
   private drawLabels(frame: SkyFrameInput, reserved: Box[]): void {
@@ -127,6 +151,9 @@ export class SkyRenderer {
         ctx.fillRect(px - r, py - r, r * 2, r * 2);
         ctx.globalAlpha = 1;
       }
+      // Clear the wireframe from behind the name, same as for chrome: a constellation line
+      // running through the lettering makes it much harder to read at a glance.
+      ctx.clearRect(box.x - 2, box.y - 1, box.w + 4, box.h + 2);
       ctx.globalAlpha = alpha;
       ctx.drawImage(stamp.canvas, Math.round(box.x), Math.round(box.y));
       ctx.globalAlpha = 1;
@@ -148,7 +175,7 @@ export class SkyRenderer {
 
   /** Positions every piece of chrome and returns it with the box each one occupies. */
   private layoutChrome(frame: SkyFrameInput): ChromeItem[] {
-    const { stamper } = this;
+    const { cat, stamper } = this;
     const items: ChromeItem[] = [];
 
     const add = (
@@ -188,7 +215,11 @@ export class SkyRenderer {
       add(frame.banner, 16, ink('hud'), CENTER_X, 52, true);
     }
 
-    if (frame.conditions.sunAltRad * RAD > 0) {
+    // Focus plate: the constellation under the boresight.
+    if (frame.focused >= 0) {
+      add(cat.constellations[frame.focused]!.name, 24, ink('lineFocus'), CENTER_X, 556, true);
+      add('Enter · lore', 16, ink('hud'), CENTER_X, 582, true);
+    } else if (frame.conditions.sunAltRad * RAD > 0) {
       add('daylight — stars hidden', 16, ink('hud'), CENTER_X, 582, true);
     }
 
@@ -198,6 +229,9 @@ export class SkyRenderer {
   private drawChrome(items: ChromeItem[]): void {
     const { ctx } = this;
     for (const item of items) {
+      // Punch the wireframe out from behind the text. On an additive display a cleared
+      // region is simply transparent, so this reads as a gap in the figure, not a black box.
+      ctx.clearRect(item.box.x, item.box.y, item.box.w, item.box.h);
       ctx.drawImage(item.stamp.canvas, item.x, item.y);
     }
   }

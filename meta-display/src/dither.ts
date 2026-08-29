@@ -5,8 +5,11 @@
  * fewer lit pixels means less waveguide glow and lower power, and the dot texture reads as
  * deliberate design rather than aliasing.
  *
- * Text is rendered once per (text, size, colour) to an offscreen canvas, pushed through a
- * 4x4 Bayer ordered dither on the antialiased alpha, and cached as a stamp.
+ *   - Wireframes: dots stamped at fixed spacing along each segment, phase-anchored to the
+ *     segment's first endpoint so the pattern rides with the line during head motion instead
+ *     of crawling ("marching ants").
+ *   - Text: rendered once per (text, size, color) to an offscreen canvas, pushed through a
+ *     4x4 Bayer ordered dither on the antialiased alpha, and cached as a stamp.
  */
 
 const BAYER4 = [
@@ -15,6 +18,30 @@ const BAYER4 = [
   [3, 11, 1, 9],
   [15, 7, 13, 5],
 ] as const;
+
+/** Stamps square dots along a segment. Spacing/radius in px; radius may be fractional. */
+export function stampDottedSegment(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  spacing: number,
+  radius: number,
+): void {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-3) return;
+  const steps = Math.floor(len / spacing);
+  const ux = dx / len;
+  const uy = dy / len;
+  const size = radius * 2;
+  for (let i = 0; i <= steps; i++) {
+    const d = i * spacing;
+    ctx.fillRect(x0 + ux * d - radius, y0 + uy * d - radius, size, size);
+  }
+}
 
 export interface TextStamp {
   canvas: HTMLCanvasElement;

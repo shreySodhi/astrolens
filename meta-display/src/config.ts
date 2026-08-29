@@ -41,6 +41,22 @@ export const MAG_LIMIT = 5.5;
 // Colours live in src/theme.ts, which owns the brightness setting and guarantees every ink
 // is pure red-channel. Nothing here should hardcode a colour.
 
+/**
+ * Dotted-wireframe geometry (see src/dither.ts).
+ *
+ * Spacing is a light-budget decision as much as a stylistic one: at 7px a segment lights
+ * roughly a seventh of the pixels a solid stroke would, and the figure still reads because
+ * the eye completes the line.
+ */
+export const DOT_SPACING_PX = 7;
+export const DOT_SPACING_FOCUS_PX = 5;
+export const DOT_RADIUS_PX = 1;
+export const DOT_RADIUS_FOCUS_PX = 1.4;
+
+/** Focused-constellation selection. */
+export const FOCUS_MAX_DEG = 14;
+export const FOCUS_HYSTERESIS_DEG = 2;
+
 /** Star labels: tiny anchor dot under labeled stars only (no icons anywhere else). */
 export const LABEL_ANCHOR_DOT = true;
 export const LABEL_ANCHOR_RADIUS_PX = 1.5;

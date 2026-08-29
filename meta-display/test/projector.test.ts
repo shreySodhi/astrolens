@@ -15,7 +15,7 @@ import { julianDate, lstRad, DEG } from '@core/time.js';
 import { decodeCatalog3, type SkyCatalog } from '../src/catalog3.js';
 import { Pipeline } from '../src/pipeline.js';
 import { Projector, type ProjectedPoint } from '../src/projector.js';
-import { CENTER_X, CENTER_Y } from '../src/config.js';
+import { CENTER_X, CENTER_Y, FOCUS_MAX_DEG } from '../src/config.js';
 
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const SITE = { latRad: 37.77 * DEG, lonRad: -122.42 * DEG };
@@ -42,6 +42,12 @@ function aimAt(x: number, y: number, z: number, dAzDeg = 0, dAltDeg = 0): Float6
   const dz = p[6]! * x + p[7]! * y + p[8]! * z;
   const { altRad, azRad } = altAzOf(Math.atan2(dy, dx), Math.asin(dz), lst, SITE.latRad);
   return enuToView(mat3(), azRad + dAzDeg * DEG, altRad + dAltDeg * DEG, 0);
+}
+
+function indexOfConstellation(cat: SkyCatalog, abbr: string): number {
+  const i = cat.constellations.findIndex((c) => c.abbr === abbr);
+  expect(i, `${abbr} present`).toBeGreaterThanOrEqual(0);
+  return i;
 }
 
 describe('Projector', () => {
@@ -88,5 +94,71 @@ describe('Projector', () => {
       if (proj.projectStar(p.total, p.upJ2000, i, out)) visible++;
     }
     expect(visible).toBe(0);
+  });
+
+  it('focuses the constellation the boresight is nearest', async () => {
+    const cat = await catalog();
+    const orion = indexOfConstellation(cat, 'Ori');
+    const info = cat.constellations[orion]!;
+    const p = new Pipeline();
+    const proj = new Projector(cat);
+
+    p.update(aimAt(...info.centroid), SITE.latRad, SITE.lonRad, WHEN);
+    proj.projectVertices(p.total, p.upJ2000);
+    expect(proj.updateFocus()).toBe(orion);
+    proj.endFrame();
+  });
+
+  it('drops focus when nothing is within range, and holds it through small wobble', async () => {
+    const cat = await catalog();
+    const orion = indexOfConstellation(cat, 'Ori');
+    const info = cat.constellations[orion]!;
+    const p = new Pipeline();
+    const proj = new Projector(cat);
+
+    const frame = (dAz: number, dAlt: number): number => {
+      p.update(aimAt(...info.centroid, dAz, dAlt), SITE.latRad, SITE.lonRad, WHEN);
+      proj.projectVertices(p.total, p.upJ2000);
+      const f = proj.updateFocus();
+      proj.endFrame();
+      return f;
+    };
+
+    expect(frame(0, 0)).toBe(orion);
+    // A degree of head wobble must not make the label flicker between constellations.
+    expect(frame(1, -1)).toBe(orion);
+    expect(frame(-1, 1)).toBe(orion);
+
+    // Point far away from Orion, well past the focus radius: focus must be released
+    // (Orion's own vertices are the nearest thing only within FOCUS_MAX_DEG).
+    const far = frame(0, -(FOCUS_MAX_DEG * 3));
+    expect(far).not.toBe(orion);
+  });
+
+  it('projects every constellation vertex it reports as drawable', async () => {
+    const cat = await catalog();
+    const p = new Pipeline();
+    const proj = new Projector(cat);
+    const orion = cat.constellations[indexOfConstellation(cat, 'Ori')]!;
+
+    p.update(aimAt(...orion.centroid), SITE.latRad, SITE.lonRad, WHEN);
+    proj.projectVertices(p.total, p.upJ2000);
+
+    let drawable = 0;
+    for (let s = orion.segStart; s < orion.segStart + orion.segCount; s++) {
+      if (!proj.segmentDrawable(s)) continue;
+      drawable++;
+      for (const vi of [cat.segA[s]!, cat.segB[s]!]) {
+        expect(proj.vertexOk[vi]).toBe(1);
+        expect(Number.isFinite(proj.vertexX[vi]!)).toBe(true);
+        expect(Number.isFinite(proj.vertexY[vi]!)).toBe(true);
+      }
+    }
+    // Orion fits inside a 20-degree field, so most of its figure should be drawable.
+    expect(drawable).toBeGreaterThan(5);
+    proj.endFrame();
+
+    // endFrame must clear state so the next frame reprojects from scratch.
+    expect([...proj.vertexOk].every((v) => v === 0)).toBe(true);
   });
 });

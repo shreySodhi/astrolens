@@ -91,6 +91,7 @@ class App {
   private lastWeatherMs = 0;
   private lastConditionsMs = 0;
 
+  private focused = -1;
   private lastFrameMs = 0;
   private rafId = 0;
   private brightnessToastUntil = 0;
@@ -127,7 +128,7 @@ class App {
 
     this.projector = new Projector(this.catalog);
     this.sky = new SkyRenderer(
-      this.ctx, this.projector, this.stamper, buildLabelCandidates(this.catalog),
+      this.ctx, this.catalog, this.projector, this.stamper, buildLabelCandidates(this.catalog),
     );
     this.pipeline.setBoresightOffset(this.offset.azDeg, this.offset.altDeg);
 
@@ -307,11 +308,14 @@ class App {
     this.refreshConditions();
     void this.refreshWeather();
 
+    this.projector.projectVertices(this.pipeline.total, this.pipeline.upJ2000);
+    this.focused = this.projector.updateFocus();
     this.sky.render({
       view: this.orientation.view,
       total: this.pipeline.total,
       up: this.pipeline.upJ2000,
       conditions: this.conditions,
+      focused: this.focused,
       banner: tMs < this.brightnessToastUntil ? `brightness · ${brightnessLabel()}` : '',
     });
   }
