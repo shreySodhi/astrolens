@@ -1,0 +1,17 @@
+{
+  "name": "@astrolens/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared spatial engine: time, reference frames, projection maths and the lunar ephemeris",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
