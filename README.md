@@ -6,7 +6,7 @@ Two smart-glasses stargazing guides built on one shared astronomy engine — han
 Meeus and the IAU standards, with no runtime dependencies.
 
 <p align="center">
-  <img src="docs/img/sky-orion.png" width="440" alt="Orion drawn as a dotted wireframe with star names on a black field">
+  <img src="docs/img/sky-orion.png" width="620" alt="Orion drawn as a dotted wireframe with star names on a black field">
 </p>
 
 | Package | Target | What it does |
@@ -92,12 +92,44 @@ input this entire product is built around.
 Six keys are the entire input vocabulary: the Neural Band and temple captouch produce arrows,
 Enter and Escape, and nothing else. Every transition is reachable with them.
 
-| | |
-|---|---|
-| <img src="docs/img/welcome.png" width="320" alt="Welcome screen"> | **Welcome.** States the brightness policy up front, and takes one confirmation — which doubles as the user gesture `requestPermission()` needs before the sensors will report anything. |
-| <img src="docs/img/moon-calibration.png" width="320" alt="Moon calibration screen"> | **Moon calibration.** Launch goes straight here. When the Moon is off screen, an arrow points the way and the running error is shown in degrees. |
-| <img src="docs/img/sky-orion.png" width="320" alt="Orion in the sky view"> | **Sky.** Dotted wireframes and the names of stars you could actually see tonight. Nothing is drawn for a star itself — no icon, no dot. The real star is right there through the glass; naming it is the display's only job. |
-| <img src="docs/img/lore-orion.png" width="320" alt="Orion lore page with a halftoned engraving"> | **Lore.** Mythology, plus the constellation's plate from *Urania's Mirror* (1824), inverted and halftoned for the display. |
+### Welcome
+
+<p align="center">
+  <img src="docs/img/welcome.png" width="600" alt="Welcome screen: title, brightness policy, right-eye note, and a Begin button">
+</p>
+
+States the brightness policy up front, and takes one confirmation — which doubles as the user
+gesture `requestPermission()` needs before the sensors will report anything.
+
+### Moon calibration
+
+<p align="center">
+  <img src="docs/img/moon-calibration.png" width="600" alt="Calibration screen with crosshairs, an arrow toward the off-screen Moon, and the error in degrees">
+</p>
+
+Launch goes straight here. When the Moon is off screen an arrow points the way, and the running
+error is shown in degrees so you can see it shrink as you aim.
+
+### Sky
+
+<p align="center">
+  <img src="docs/img/sky-orion.png" width="600" alt="Orion as a dotted wireframe with Betelgeuse, Bellatrix, Meissa and Mintaka named">
+</p>
+
+Dotted wireframes and the names of stars you could actually see tonight. Nothing is drawn for a
+star itself — no icon, no dot. The real star is right there through the glass; naming it is the
+display's only job. There is no reticle either: it belongs to calibration, and afterwards it
+would only mark a spot nothing is at.
+
+### Lore
+
+<p align="center">
+  <img src="docs/img/lore-orion.png" width="600" alt="Orion lore page with the 1824 Urania's Mirror plate, inverted and halftoned in red">
+</p>
+
+Mythology, plus the constellation's plate from *Urania's Mirror* (1824), inverted and halftoned
+so it suits an additive display.
+
 
 ### The photon budget
 
@@ -310,7 +342,7 @@ The 21 far-southern constellations Sidney Hall never drew fall back to a renderi
 wireframe, generated from catalog geometry — artwork that always exists:
 
 <p align="center">
-  <img src="docs/img/wireframe-fallback.png" width="340" alt="Crux rendered as a dotted wireframe in place of a missing plate">
+  <img src="docs/img/wireframe-fallback.png" width="520" alt="Crux rendered as a dotted wireframe in place of a missing plate">
 </p>
 
 ---
