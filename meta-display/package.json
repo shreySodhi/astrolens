@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "AstroLens for Meta Ray-Ban Display glasses \u2014 standalone red night-vision star guide Web App",
+  "description": "AstroLens for Meta Ray-Ban Display glasses — standalone red night-vision star guide Web App",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -12,12 +12,14 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "build:catalog": "tsx tools/build-catalog3.ts",
+    "fetch:plates": "tsx tools/fetch-plates.ts",
     "shots": "node tools/screenshot.mjs",
     "track": "node tools/track-check.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.1.2",
     "playwright-core": "^1.49.1",
+    "sharp": "^0.35.4",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "^6.0.5",

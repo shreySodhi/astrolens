@@ -4,9 +4,9 @@
  * State machine — every transition is reachable with the six keys the Neural Band produces
  * (arrows, Enter, Escape), because that is the entire input vocabulary of the device:
  *
- *   BOOT -> WELCOME -> CALIBRATE -> SKY
- *                          ^          |
- *                          \-- MENU <-/   (Escape from the sky)
+ *   BOOT -> WELCOME -> CALIBRATE -> SKY <-> DETAIL
+ *                          ^           |
+ *                          \--- MENU <-/   (Escape from the sky)
  *
  * Launch goes welcome -> Moon calibration -> sky, because until the display has been sighted
  * on a known object it does not know where it is really pointing. Settings live behind
@@ -19,6 +19,7 @@
 import './styles.css';
 
 import { loadCatalog3, type SkyCatalog } from './catalog3.js';
+import { loadLore, type LoreIndex } from './lore.js';
 import { Pipeline } from './pipeline.js';
 import { Projector } from './projector.js';
 import { OrientationSource } from './orientation.js';
@@ -32,6 +33,7 @@ import { SkyRenderer, buildLabelCandidates } from './screens/sky.js';
 import { WelcomeScreen } from './screens/welcome.js';
 import { MenuScreen } from './screens/menu.js';
 import { MoonCalibration, type MoonState } from './screens/calibrate.js';
+import { DetailScreen } from './screens/detail.js';
 import { applyCss, brightnessLabel, brightnessLevel, ink, setBrightnessLevel } from './theme.js';
 import {
   BORESIGHT_OFFSET_DEFAULT, CENTER_X, CENTER_Y, H_FOV_DEG, MOUNT_ROLL_DEG,
@@ -43,7 +45,7 @@ const PAN_RATE = 45 * DEG; // radians/second while an arrow is held in mock mode
 const WEATHER_REFRESH_MS = 15 * 60 * 1000;
 const CONDITIONS_REFRESH_MS = 10 * 1000;
 
-type Screen = 'boot' | 'welcome' | 'calibrate' | 'sky' | 'menu' | 'error';
+type Screen = 'boot' | 'welcome' | 'calibrate' | 'sky' | 'detail' | 'menu' | 'error';
 
 interface Offset {
   azDeg: number;
@@ -60,7 +62,7 @@ function loadOffset(): Offset {
         return {
           azDeg: parsed.azDeg,
           altDeg: parsed.altDeg,
-          // Roll predates no stored value, so fall back to the build-time correction.
+          // Roll predates no stored value, so fall back to the build-time mount correction.
           rollDeg: typeof parsed.rollDeg === 'number' ? parsed.rollDeg : MOUNT_ROLL_DEG,
         };
       }
@@ -84,6 +86,7 @@ function loadQuality(): SkyQuality {
 class App {
   private screen: Screen = 'boot';
   private catalog!: SkyCatalog;
+  private lore: LoreIndex = new Map();
 
   private readonly ctx: CanvasRenderingContext2D;
   private readonly screenHost: HTMLElement;
@@ -94,6 +97,7 @@ class App {
   private sky!: SkyRenderer;
   private welcome!: WelcomeScreen;
   private menu!: MenuScreen;
+  private detail!: DetailScreen;
   private readonly calibration = new MoonCalibration();
   private moon: MoonState | null = null;
 
@@ -134,7 +138,12 @@ class App {
     applyCss();
     this.showMessage('AstroLens', 'loading sky…');
     try {
-      this.catalog = await loadCatalog3('sky-v3.bin');
+      const [catalog, lore] = await Promise.all([
+        loadCatalog3('sky-v3.bin'),
+        loadLore('lore.json').catch(() => new Map() as LoreIndex),
+      ]);
+      this.catalog = catalog;
+      this.lore = lore;
     } catch (err) {
       this.showError(`Could not load the star catalog.\n${String(err)}`);
       return;
@@ -144,6 +153,7 @@ class App {
     this.sky = new SkyRenderer(
       this.ctx, this.catalog, this.projector, this.stamper, buildLabelCandidates(this.catalog),
     );
+    this.detail = new DetailScreen(this.catalog);
     this.pipeline.setBoresightOffset(this.offset.azDeg, this.offset.altDeg, this.offset.rollDeg);
 
     this.welcome = new WelcomeScreen(() => void this.beginCalibration());
@@ -220,6 +230,13 @@ class App {
     this.pipeline.setBoresightOffset(this.offset.azDeg, this.offset.altDeg, this.offset.rollDeg);
   }
 
+  private openDetail(): void {
+    if (this.focused < 0) return;
+    const info = this.catalog.constellations[this.focused]!;
+    this.detail.open(this.focused, this.lore.get(info.abbr));
+    this.setScreen('detail', this.detail.element);
+  }
+
   private showMessage(title: string, body: string): void {
     const el = document.createElement('div');
     el.className = 'screen';
@@ -259,17 +276,24 @@ class App {
         this.menu.handleKey(key);
         return;
 
-      case 'calibrate':
-        this.handleCalibrateKey(key);
-        return;
-
       case 'sky':
-        if (key === 'Escape') this.goMenu();
+        if (key === 'Enter') this.openDetail();
+        else if (key === 'Escape') this.goMenu();
         else if (this.orientation.mode === 'sensor' && (key === 'ArrowUp' || key === 'ArrowDown')) {
           // On the glasses the head aims the view, so the arrows are free — and brightness is
           // the one setting worth changing without leaving the sky.
           this.adjustBrightness(key === 'ArrowUp' ? 1 : -1);
         }
+        return;
+
+      case 'detail':
+        if (key === 'Escape') this.setScreen('sky', null);
+        else if (key === 'ArrowDown') this.detail.scroll(1);
+        else if (key === 'ArrowUp') this.detail.scroll(-1);
+        return;
+
+      case 'calibrate':
+        this.handleCalibrateKey(key);
         return;
 
       case 'error':
@@ -282,8 +306,8 @@ class App {
   }
 
   /**
-   * Enter accepts the current aim as the Moon being centred, and solves the correction from
-   * it. Escape leaves whatever was saved before untouched.
+   * Enter accepts the current aim as "the Moon is centred" and solves the correction from it.
+   * Escape leaves whatever was saved before untouched.
    */
   private handleCalibrateKey(key: string): void {
     if (key === 'Enter') {
@@ -346,8 +370,8 @@ class App {
     const dt = Math.min(100, tMs - this.lastFrameMs);
     this.lastFrameMs = tMs;
 
-    // Mock mode (desktop / simulator): held arrows pan the gaze. Calibration needs this
-    // too, since without a sensor there is no other way to aim at the Moon.
+    // Mock mode (desktop / simulator): held arrows pan the gaze. Calibration needs this too
+    // — without a sensor there is no other way to aim at the Moon.
     const canLook = this.orientation.mode !== 'sensor' &&
       (this.screen === 'sky' || this.screen === 'calibrate');
     if (canLook) {
