@@ -216,6 +216,13 @@ Constellation wireframes always draw regardless — only the names respond to co
 
 ### Rendering notes
 
+**The field is 14.2 degrees, not 20.** Meta quotes "20 degrees", and reading that as horizontal
+is wrong by 41% of the projection scale. Three published figures settle it: 600x600 pixels, 20
+degrees, and 42 pixels per degree. Those only agree if the 20 is diagonal — 600/20 would be 30
+PPD, whereas a square panel with a 20 degree diagonal has a 14.2 degree horizontal field and
+600/14.2 = 42.2 PPD, the published number. The config derives the horizontal field from the
+diagonal and the tests assert the PPD cross-check, so the mistake cannot come back quietly.
+
 The projection is gnomonic, so great circles map to straight lines and constellation segments are
 genuinely straight in screen space. Culling is one comparison per star against a precomputed
 `Z_CULL` scalar — no trigonometry in the hot loop. Horizon culling is one dot product against the
@@ -353,7 +360,7 @@ npm workspaces. From the repository root:
 
 ```bash
 npm install        # installs all three workspaces
-npm test           # 144 tests
+npm test           # 146 tests
 npm run typecheck
 ```
 
@@ -411,7 +418,7 @@ Both freeze the clock and location and inject orientation, so runs are reproduci
 
 ## Testing
 
-144 tests: 55 for the engine, 55 for the G2 renderer, 34 for the Meta build. They are pinned to
+146 tests: 55 for the engine, 55 for the G2 renderer, 36 for the Meta build. They are pinned to
 **structural invariants rather than golden values**, so they survive refactoring and a sign error
 cannot hide behind a number someone once recorded.
 
@@ -445,7 +452,7 @@ The values most likely to want tuning are isolated to one constant each.
 
 | Constant | File | Controls |
 | --- | --- | --- |
-| `H_FOV_DEG` | `meta-display/src/config.ts` | Optical field of view; sets projection scale |
+| `DIAGONAL_FOV_DEG` | `meta-display/src/config.ts` | Waveguide field; sets projection scale |
 | `MOUNT_ROLL_DEG` | `meta-display/src/config.ts` | Sensor-frame roll correction |
 | `BRIGHTNESS_LEVELS` | `meta-display/src/theme.ts` | The four brightness multipliers |
 | `LABEL_MAX_ON_SCREEN` | `meta-display/src/config.ts` | Star-name density |

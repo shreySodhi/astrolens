@@ -15,14 +15,27 @@ export const VIEW = {
 const DEG = Math.PI / 180;
 
 /**
- * Horizontal optical FOV of the waveguide. ~20 deg per Meta's published hardware specs;
- * PROVISIONAL until sighted against real stars — calibrate with the hidden offset screen.
- * The viewport is square, so vertical FOV equals horizontal.
+ * Optical field of the waveguide, quoted by Meta as 20 degrees — **diagonal**, not horizontal.
+ *
+ * The distinction is worth 41% of the projection scale, so it is derived rather than assumed.
+ * Meta publishes three figures: 600x600 pixels, 20 degrees, and 42 pixels per degree. Those
+ * only reconcile if the 20 is diagonal: 600 / 20 would be 30 PPD, but a square panel with a
+ * 20 degree diagonal has a horizontal field of 14.2 degrees, and 600 / 14.2 = 42.2 PPD, which
+ * is the published number. PX_PER_DEG below is checked against it in the tests.
  */
-export const H_FOV_DEG = 20;
+export const DIAGONAL_FOV_DEG = 20;
 
-/** Half-width of the view frustum on the gnomonic tangent plane (square viewport). */
-export const TAN_HALF = Math.tan((H_FOV_DEG * DEG) / 2);
+/**
+ * Half-width of the view frustum on the gnomonic tangent plane.
+ *
+ * For a square panel the half-diagonal extent is the half-width times sqrt(2), so the width
+ * follows from the diagonal by dividing it out on the tangent plane — not by scaling the
+ * angle, which is only equivalent for small fields.
+ */
+export const TAN_HALF = Math.tan((DIAGONAL_FOV_DEG * DEG) / 2) / Math.SQRT2;
+
+/** Horizontal (and, the panel being square, vertical) field: ~14.2 degrees. */
+export const H_FOV_DEG = (2 * Math.atan(TAN_HALF)) / DEG;
 
 /**
  * Minimum boresight component for a direction to possibly land in the frustum corner.

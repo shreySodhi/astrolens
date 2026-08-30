@@ -12,7 +12,9 @@ import { altAzOf, enuToView, equatorialToVector, precessionJ2000ToDate } from '@
 import { julianDate, lstRad, DEG } from '@core/time.js';
 
 import { Pipeline } from '../src/pipeline.js';
-import { CENTER_X, CENTER_Y, PX_PER_DEG, TAN_HALF } from '../src/config.js';
+import {
+  CENTER_X, CENTER_Y, DIAGONAL_FOV_DEG, H_FOV_DEG, PX_PER_DEG, TAN_HALF, VIEW, Z_CULL,
+} from '../src/config.js';
 
 const SITE = { latDeg: 37.77, lonDeg: -122.42 }; // San Francisco
 const WHEN = Date.UTC(2026, 2, 15, 6, 30, 0); // 2026-03-15 06:30 UTC
@@ -196,5 +198,28 @@ describe('Pipeline', () => {
     const b = project(later, vega[0]!, vega[1]!, vega[2]!);
     // Ten minutes is 2.5 degrees of sky rotation: the star must visibly leave the center.
     expect(Math.hypot(b.px - a.px, b.py - a.py)).toBeGreaterThan(PX_PER_DEG);
+  });
+});
+
+describe('display geometry', () => {
+  it('derives the horizontal field from the diagonal, matching Meta\'s published 42 PPD', () => {
+    // Meta quotes 600x600, "20 degrees" and 42 pixels per degree. Those three only agree if
+    // the 20 is diagonal. Reading it as horizontal gives 600/20 = 30 PPD and inflates the
+    // projection scale by sqrt(2) — every constellation drawn 41% too small.
+    expect(DIAGONAL_FOV_DEG).toBe(20);
+    expect(H_FOV_DEG).toBeCloseTo(14.21, 1);
+    expect(PX_PER_DEG).toBeCloseTo(42.2, 1);
+
+    // Reading it as horizontal would have produced this instead — the error being guarded.
+    expect(VIEW.widthPx / DIAGONAL_FOV_DEG).toBeCloseTo(30, 1);
+  });
+
+  it('puts the panel corner exactly on the quoted diagonal', () => {
+    // The corner of a square frustum sits at half the diagonal field from the boresight.
+    const cornerRad = Math.atan(Math.hypot(TAN_HALF, TAN_HALF));
+    expect((cornerRad / DEG) * 2).toBeCloseTo(DIAGONAL_FOV_DEG, 9);
+
+    // Z_CULL is the boresight component at that corner: a star below it cannot be on screen.
+    expect(Z_CULL).toBeCloseTo(Math.cos(cornerRad), 12);
   });
 });
