@@ -7,7 +7,7 @@
  */
 
 import type { Mat3 } from '@core/mat3.js';
-import type { SkyCatalog } from './catalog3.js';
+import type { SkyCatalog } from '@core/catalog3.js';
 import {
   CENTER_X, CENTER_Y, HORIZON_SIN_CUT, TAN_HALF, VIEW, Z_CULL,
   FOCUS_MAX_DEG, FOCUS_HYSTERESIS_DEG,

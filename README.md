@@ -58,7 +58,8 @@ the epoch moves by more than a day, since it drifts ~0.014 arcsec/hour.
 | `time.ts` | Julian Date, GMST (IAU 1982), Local Sidereal Time |
 | `frames.ts` | Equatorial→ENU, ENU→view, IAU-1976 precession, `SkyTransform`, closed-form `altAzOf` |
 | `moon.ts` | Truncated ELP-2000/82 lunar ephemeris, topocentric parallax, phase |
-| `catalog.ts` | Binary structure-of-arrays catalog codec |
+| `catalog3.ts` | Binary catalogue codec: positions, constellation ranges, star names |
+| `constellation-names.ts` | The 88 IAU abbreviations, names and Latin genitives |
 
 Anything that knows about a *display* is not shared. Projection differs fundamentally — character
 cells versus sub-pixel canvas coordinates — so each product owns its own projector, and `core/`
@@ -95,7 +96,7 @@ Enter and Escape, and nothing else. Every transition is reachable with them.
 |---|---|
 | <img src="docs/img/welcome.png" width="320" alt="Welcome screen"> | **Welcome.** States the brightness policy up front, and takes one confirmation — which doubles as the user gesture `requestPermission()` needs before the sensors will report anything. |
 | <img src="docs/img/moon-calibration.png" width="320" alt="Moon calibration screen"> | **Moon calibration.** Launch goes straight here. When the Moon is off screen, an arrow points the way and the running error is shown in degrees. |
-| <img src="docs/img/sky-orion.png" width="320" alt="Orion in the sky view"> | **Sky.** Dotted wireframes and the names of stars you could actually see tonight. No star icons — a name *is* the star's presence. |
+| <img src="docs/img/sky-orion.png" width="320" alt="Orion in the sky view"> | **Sky.** Dotted wireframes and the names of stars you could actually see tonight. Nothing is drawn for a star itself — no icon, no dot. The real star is right there through the glass; naming it is the display's only job. |
 | <img src="docs/img/lore-orion.png" width="320" alt="Orion lore page with a halftoned engraving"> | **Lore.** Mythology, plus the constellation's plate from *Urania's Mirror* (1824), inverted and halftoned for the display. |
 
 ### The photon budget
@@ -137,6 +138,9 @@ Both are a single fixed rotation. The Moon is the ideal reference: its position 
 arcseconds by the engine's own ephemeris, it is unmistakable — so the dominant failure mode of
 star-based alignment, aiming at the wrong star, cannot occur — and it is the only object bright
 enough to sight *before* dark adaptation has set in.
+
+The reticle exists only here. It is a sighting aid, and once the display knows where it points
+a permanent crosshair is just lit pixels marking a spot nothing is at — so the sky view has none.
 
 The wearer centres the real Moon in the reticle and presses Enter. At that instant the display
 boresight **is** the Moon's true direction, so the correction is whatever rotation carries the
@@ -244,6 +248,21 @@ so the renderer carries both and downgrades per frame only when the Unicode form
 Measured on real frames: **~270 B Unicode, ~200 B ASCII**, against an 849 B worst case and a
 2000-character SDK limit.
 
+**Constellation labels.** Each figure in view is named by its IAU three-letter abbreviation, and
+three characters is exactly what makes that affordable. At 28 columns across 27.5 degrees a cell
+is ~0.98 degrees, so a label spans about 2.9 degrees and costs 3 of the 280 cells. Full star
+names would not fit the same budget: "Betelgeuse" spans ~10 degrees and would write straight over
+its neighbours, since Orion's belt stars are only 1.35 degrees apart.
+
+Letters need no palette entry at all. Glyph ids run 0-12 and a cell is one byte, so everything
+from 32 up is free for printable ASCII: a literal cell stores its own character code, costs one
+UTF-8 byte, and is identical in both palettes.
+
+Labels are placed last, once every star, the Moon and the reticle are down, and placement is
+all-or-nothing. It refuses rather than overwrite a star, and never leaves half a word behind. On
+280 monochrome cells a star is the one thing that cannot be recovered from anywhere else, so a
+label that finds no clear space simply does not appear.
+
 `npm run sky` renders one frame to the terminal — the full chain, no hardware, no browser:
 
 ```
@@ -267,11 +286,15 @@ Both products build their catalogs from the same upstream sources, cached in a g
 | *Urania's Mirror*, Sidney Hall 1824 (public domain) | 32 plates covering 67 of 88 constellations |
 | Authored for this project | 88 mythology and origin entries, 60–120 words each |
 
-The G2 build ships `data/stars.bin` (~57 KiB); the Meta build ships `public/sky-v3.bin` (~80 KiB).
-Both are flat binaries in structure-of-arrays layout, read straight into typed arrays with no
-parse step. Version 3 extends the format with a JSON trailer carrying per-constellation segment
-ranges, the 88 IAU names and genitives, and proper star names matched to catalog entries by
-position within 2 arcminutes.
+Both products read one catalogue, `core/data/sky-v3.bin` (~80 KiB): a flat binary in
+structure-of-arrays layout, read straight into typed arrays with no parse step. A JSON trailer
+carries per-constellation segment ranges, the 88 IAU names and genitives, and proper star names
+matched to catalogue entries by position within 2 arcminutes.
+
+The format lives in `core` rather than inside either product because it describes where things
+are, not how they are drawn. That per-constellation grouping is also what makes labelling
+possible at all: an earlier version flattened every figure into one undifferentiated segment
+soup, so a renderer could draw a constellation without ever knowing which one it was.
 
 A deliberate choice in both: **constellation line vertices carry their own coordinates rather than
 indexing into the star list.** The two datasets are independent upstream, so binding them would
@@ -298,7 +321,7 @@ npm workspaces. From the repository root:
 
 ```bash
 npm install        # installs all three workspaces
-npm test           # 139 tests
+npm test           # 144 tests
 npm run typecheck
 ```
 
@@ -306,7 +329,7 @@ npm run typecheck
 
 ```bash
 cd meta-display
-npm run build:catalog     # vendor catalogues  -> public/sky-v3.bin
+npm run build:catalog     # vendor catalogues  -> core/data/sky-v3.bin
 npm run fetch:plates      # Urania's Mirror    -> public/plates/ + lore.json
 npm run dev               # http://localhost:5173
 npm run build             # static bundle, ~15 KB gzipped
@@ -322,7 +345,7 @@ relative, so a subdirectory works.
 
 ```bash
 cd even-g2
-npm run build:catalog     # BSC5 + IAU lines -> data/stars.bin
+npm run build:catalog     # delegates to core; both products read one catalogue
 npm run sky -- --target orion
 ```
 
@@ -356,7 +379,7 @@ Both freeze the clock and location and inject orientation, so runs are reproduci
 
 ## Testing
 
-139 tests: 50 for the engine, 50 for the G2 renderer, 39 for the Meta build. They are pinned to
+144 tests: 55 for the engine, 55 for the G2 renderer, 34 for the Meta build. They are pinned to
 **structural invariants rather than golden values**, so they survive refactoring and a sign error
 cannot hide behind a number someone once recorded.
 

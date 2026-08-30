@@ -53,8 +53,12 @@ export const DOT_SPACING_FOCUS_PX = 5;
 export const DOT_RADIUS_PX = 1;
 export const DOT_RADIUS_FOCUS_PX = 1.4;
 
-/** Star labels: tiny anchor dot under labeled stars only (no icons anywhere else). */
-export const LABEL_ANCHOR_DOT = true;
+/**
+ * Nothing is ever drawn for a star itself — not an icon, not a dot. The real star is right
+ * there through the glass; the display's job is only to name it. Drawing a marker would put
+ * a second, slightly-misaligned "star" beside the real one, which is worse than useless.
+ */
+export const LABEL_ANCHOR_DOT = false;
 export const LABEL_ANCHOR_RADIUS_PX = 1.5;
 export const LABEL_FONT_PX = 18;
 export const LABEL_MAX_ON_SCREEN = 8;

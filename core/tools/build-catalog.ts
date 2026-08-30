@@ -22,24 +22,27 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
 
-import { MAG_LIMIT } from '../src/config.js';
+
 import {
   encodeCatalog3,
   type ConstellationInfo,
   type NamedStar,
 } from '../src/catalog3.js';
-import { CONSTELLATION_NAMES } from './data/constellation-names.js';
+import { CONSTELLATION_NAMES } from '../src/constellation-names.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
-const OLD_VENDOR = join(ROOT, '..', 'vendor');
+
 const VENDOR = join(ROOT, 'vendor');
-const PUBLIC = join(ROOT, 'public');
+const DATA = join(ROOT, 'data');
 
 const BSC5_URL = 'http://tdc-www.harvard.edu/catalogs/bsc5.dat.gz';
 const LINES_URL =
   'https://raw.githubusercontent.com/ofrohn/d3-celestial/master/data/constellations.lines.json';
 const CSN_URL = 'https://www.pas.rochester.edu/~emamajek/WGSN/IAU-CSN.txt';
+
+/** Faintest star carried in the catalogue: the naked-eye limit under a dark sky. */
+const MAG_LIMIT = 5.5;
 
 const DEG = Math.PI / 180;
 
@@ -54,11 +57,6 @@ async function exists(p: string): Promise<boolean> {
 
 /** Returns a local path for `name`, preferring the old repo's cache, downloading if absent. */
 async function sourceFile(name: string, url: string, gunzip = false): Promise<string> {
-  const shared = join(OLD_VENDOR, name);
-  if (await exists(shared)) {
-    console.log(`  cached  ${shared}`);
-    return shared;
-  }
   const own = join(VENDOR, name);
   if (await exists(own)) {
     console.log(`  cached  ${own}`);
@@ -318,7 +316,7 @@ function matchNames(
 
 async function main(): Promise<void> {
   await mkdir(VENDOR, { recursive: true });
-  await mkdir(PUBLIC, { recursive: true });
+  await mkdir(DATA, { recursive: true });
 
   console.log('sources:');
   const bsc5Path = await sourceFile('bsc5.dat', BSC5_URL, true);
@@ -386,7 +384,7 @@ async function main(): Promise<void> {
     names,
   });
 
-  const outPath = join(PUBLIC, 'sky-v3.bin');
+  const outPath = join(DATA, 'sky-v3.bin');
   await writeFile(outPath, new Uint8Array(buf));
 
   console.log('write:');

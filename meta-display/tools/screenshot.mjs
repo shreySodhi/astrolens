@@ -24,6 +24,8 @@ const URL_BASE = process.env.URL_BASE || 'http://localhost:5173';
 const OUT = process.env.OUT_DIR || join(ROOT, 'shots');
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const TARGET = process.env.TARGET || 'Ori';
+/** Brightness level index 0-3; screenshots default to full so they read on a light page. */
+const BRIGHT = Number(process.env.BRIGHT ?? 3);
 
 const SITE = {
   lat: Number(process.env.LAT ?? 37.77),
@@ -57,7 +59,7 @@ function altAz(ra, dec, lst, lat) {
 }
 
 // Read the constellation centroid straight out of the generated catalog.
-const bytes = await readFile(join(ROOT, 'public', 'sky-v3.bin'));
+const bytes = await readFile(join(ROOT, '..', 'core', 'data', 'sky-v3.bin'));
 const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 const dv = new DataView(ab);
 const [n, v, s, jsonBytes] = [8, 12, 16, 20].map((o) => dv.getUint32(o, true));
@@ -103,6 +105,10 @@ await ctx.addInitScript(`
       static now() { return FIXED; }
     }
     window.Date = D;
+    // Seed the brightness level before boot so every screen is captured at the same
+    // setting. Stepping it with arrow keys only affects screens after the sky, which
+    // left the welcome and calibration shots at the near-black minimum.
+    try { localStorage.setItem('astrolens.brightness', '${BRIGHT}'); } catch {}
     // Keep the weather call out of a reproducible run; report a clear sky.
     const realFetch = window.fetch;
     window.fetch = (u, o) => String(u).includes('open-meteo')
@@ -139,22 +145,17 @@ await page.waitForTimeout(700);
 await page.screenshot({ path: join(OUT, '2-calibrate.png') });
 console.log('shot: calibrate');
 
-// Accept the calibration (or skip it if the Moon is not up) and land in the sky.
-await page.keyboard.press('Enter');
+// SKIP calibration with Escape rather than accepting it with Enter. Enter means "the Moon
+// is centred right here", and this harness is aimed at a constellation, not the Moon -- so
+// accepting would solve a correction of tens of degrees and rotate the whole sky. That is
+// the app behaving correctly on a false input, and it silently ruined every sky screenshot.
+await page.keyboard.press('Escape');
 await page.waitForTimeout(300);
 await aim(alphaDeg, betaDeg);
 await page.waitForTimeout(900);
 
-// Optionally step brightness up (arrows are the brightness control once the sensor is live).
-const bright = Number(process.env.BRIGHT ?? 0);
-for (let i = 0; i < bright; i++) {
-  await page.keyboard.press('ArrowUp');
-  await page.waitForTimeout(120);
-}
-if (bright > 0) await page.waitForTimeout(300);
-
 await page.screenshot({ path: join(OUT, `3-sky-${TARGET}.png`) });
-console.log(`shot: sky (${con.name})${bright ? ` brightness +${bright}` : ''}`);
+console.log(`shot: sky (${con.name}) at brightness ${BRIGHT}`);
 
 await page.keyboard.press('Enter');
 await page.waitForTimeout(1500);

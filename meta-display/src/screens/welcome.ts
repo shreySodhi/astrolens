@@ -7,7 +7,7 @@
  * work at all. This screen makes that press meaningful instead of a bare "allow?" prompt.
  */
 
-import { BRIGHTNESS_LABELS } from '../theme.js';
+import { brightnessLabel } from '../theme.js';
 
 export class WelcomeScreen {
   readonly element: HTMLDivElement;
@@ -20,10 +20,9 @@ export class WelcomeScreen {
       <h1>AstroLens</h1>
       <div class="tagline">Point your head at the sky. Constellations draw themselves.</div>
       <div class="welcome-notes">
-        <div class="note"><b>Starting dim.</b> Brightness is at
-          <b>${BRIGHTNESS_LABELS[0]}</b> to protect your night vision — full dark adaptation
-          takes 20 minutes to build and seconds of bright light to lose. Press ▲ any time in
-          the sky to raise it.</div>
+        <div class="note"><b>Brightness: ${brightnessLabel()}.</b> Red and dim by default,
+          because dark adaptation takes 20 minutes to build and seconds of bright light to
+          lose. Press ▲ any time in the sky to raise it.</div>
         <div class="note"><b>Right eye only.</b> The display sits in the right lens. Sight
           with your right eye and close the left.</div>
         <div class="note"><b>Next: aim at the Moon</b> once, so the display learns where it

@@ -1,12 +1,13 @@
 /**
  * The sky view: dotted constellation wireframes + star names for stars the eye can actually
  * see tonight. No star icons — a name (with a tiny anchor dot) IS the star's presence.
- * Draw order: wireframes -> labels -> reticle -> focus plate -> HUD.
+ * There is no reticle. It is a sighting aid for calibration, and once the display knows
+ * where it points a permanent crosshair is just lit pixels marking a spot nothing is at.
  */
 
 import type { Mat3 } from '@core/mat3.js';
 import { RAD } from '@core/time.js';
-import type { SkyCatalog } from '../catalog3.js';
+import type { SkyCatalog } from '@core/catalog3.js';
 import type { Projector, ProjectedPoint } from '../projector.js';
 import { stampDottedSegment, TextStamper, type TextStamp } from '../dither.js';
 import type { SkyConditions } from '../visibility.js';
@@ -112,7 +113,6 @@ export class SkyRenderer {
     // last so it sits on top.
     const chrome = this.layoutChrome(frame);
     if (frame.showLabels !== false) this.drawLabels(frame, chrome.map((c) => c.box));
-    this.drawReticle();
     this.drawChrome(chrome);
 
     projector.endFrame();
@@ -162,19 +162,6 @@ export class SkyRenderer {
     }
   }
 
-  /** Small dotted circle marking the display boresight. */
-  private drawReticle(): void {
-    const { ctx } = this;
-    ctx.fillStyle = ink('reticle');
-    ctx.globalAlpha = 0.7;
-    const r = 7;
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      ctx.fillRect(CENTER_X + Math.cos(a) * r - 1, CENTER_Y + Math.sin(a) * r - 1, 2, 2);
-    }
-    ctx.globalAlpha = 1;
-  }
-
   /** Positions every piece of chrome and returns it with the box each one occupies. */
   private layoutChrome(frame: SkyFrameInput): ChromeItem[] {
     const { cat, stamper } = this;
@@ -202,8 +189,13 @@ export class SkyRenderer {
 
     // Publish the pointing so it can be read back without OCR'ing the canvas — used by
     // tools/track-check.mjs and handy when debugging the sensor frame on the glasses.
-    (window as unknown as { __astroPointing?: { az: number; alt: number } }).__astroPointing =
-      { az, alt };
+    (window as unknown as {
+      __astroPointing?: { az: number; alt: number; focused: string | null };
+    }).__astroPointing = {
+      az,
+      alt,
+      focused: frame.focused >= 0 ? cat.constellations[frame.focused]!.abbr : null,
+    };
 
     add(`${compass} ${az.toFixed(0)}°`, 16, ink('hud'), 12, 24, false);
 

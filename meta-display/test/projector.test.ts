@@ -12,12 +12,13 @@ import { mat3 } from '@core/mat3.js';
 import { altAzOf, enuToView, precessionJ2000ToDate } from '@core/frames.js';
 import { julianDate, lstRad, DEG } from '@core/time.js';
 
-import { decodeCatalog3, type SkyCatalog } from '../src/catalog3.js';
+import { decodeCatalog3, type SkyCatalog } from '@core/catalog3.js';
 import { Pipeline } from '../src/pipeline.js';
 import { Projector, type ProjectedPoint } from '../src/projector.js';
 import { CENTER_X, CENTER_Y, FOCUS_MAX_DEG } from '../src/config.js';
 
-const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+/** The shared catalogue, read from its one canonical location in core. */
+const CATALOG = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'core', 'data');
 const SITE = { latRad: 37.77 * DEG, lonRad: -122.42 * DEG };
 const WHEN = Date.UTC(2026, 0, 20, 5, 0, 0); // Orion is high over California
 const jd = julianDate(new Date(WHEN));
@@ -26,7 +27,7 @@ const lst = lstRad(jd, SITE.lonRad);
 let cache: SkyCatalog | undefined;
 async function catalog(): Promise<SkyCatalog> {
   if (!cache) {
-    const bytes = await readFile(join(PUBLIC, 'sky-v3.bin'));
+    const bytes = await readFile(join(CATALOG, 'sky-v3.bin'));
     cache = decodeCatalog3(
       bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
     );

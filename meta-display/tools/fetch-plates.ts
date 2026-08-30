@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
-import { CONSTELLATION_NAMES } from './data/constellation-names.js';
+import { CONSTELLATION_NAMES } from '@core/constellation-names.js';
 import { PLATE_FOR, UNIQUE_PLATES } from './data/urania-plates.js';
 import { LORE } from './data/lore-text.js';
 

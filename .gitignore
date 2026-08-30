@@ -6,3 +6,7 @@ vendor/
 
 # Screenshot harness output. Curated copies live in meta-display/docs/img/.
 shots/
+
+# Licensing is still being decided -- others may contribute code, which changes who the terms
+# have to cover. The local LICENSE file is a draft and deliberately not published yet.
+/LICENSE

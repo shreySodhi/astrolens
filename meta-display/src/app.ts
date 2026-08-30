@@ -18,7 +18,7 @@
 
 import './styles.css';
 
-import { loadCatalog3, type SkyCatalog } from './catalog3.js';
+import { loadCatalog3, type SkyCatalog } from '@core/catalog3.js';
 import { loadLore, type LoreIndex } from './lore.js';
 import { Pipeline } from './pipeline.js';
 import { Projector } from './projector.js';

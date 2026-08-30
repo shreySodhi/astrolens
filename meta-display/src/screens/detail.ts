@@ -5,7 +5,7 @@
  * Arrow keys drive a manual scroll (the runtime has no native scrolling).
  */
 
-import type { ConstellationInfo, SkyCatalog } from '../catalog3.js';
+import type { ConstellationInfo, SkyCatalog } from '@core/catalog3.js';
 import type { LoreEntry } from '../lore.js';
 import { stampDottedSegment } from '../dither.js';
 import { ink } from '../theme.js';

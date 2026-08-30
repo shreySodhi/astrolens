@@ -4,9 +4,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { decodeCatalog3, encodeCatalog3, type CatalogSource } from '../src/catalog3.js';
-import { CONSTELLATION_NAMES } from '../tools/data/constellation-names.js';
+import { CONSTELLATION_NAMES } from '../src/constellation-names.js';
 
-const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
 
 function sample(): CatalogSource {
   return {
