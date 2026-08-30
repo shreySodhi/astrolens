@@ -6,6 +6,7 @@
   "description": "Point-at-the-sky constellation guides for smart glasses, over one shared astronomy engine",
   "workspaces": [
     "core",
+    "even-g2",
     "meta-display"
   ],
   "scripts": {
