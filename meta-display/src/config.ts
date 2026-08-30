@@ -44,24 +44,24 @@ export const MAG_LIMIT = 5.5;
 /**
  * Dotted-wireframe geometry (see src/dither.ts).
  *
- * Spacing is a light-budget decision as much as a stylistic one: at 7px a segment lights
- * roughly a seventh of the pixels a solid stroke would, and the figure still reads because
- * the eye completes the line.
+ * Spacing is a light-budget decision as much as a stylistic one: at 6px a segment lights
+ * roughly a sixth of the pixels a solid stroke would, and the figure still reads because the
+ * eye completes the line.
  */
 export const DOT_SPACING_PX = 7;
 export const DOT_SPACING_FOCUS_PX = 5;
 export const DOT_RADIUS_PX = 1;
 export const DOT_RADIUS_FOCUS_PX = 1.4;
 
-/** Focused-constellation selection. */
-export const FOCUS_MAX_DEG = 14;
-export const FOCUS_HYSTERESIS_DEG = 2;
-
 /** Star labels: tiny anchor dot under labeled stars only (no icons anywhere else). */
 export const LABEL_ANCHOR_DOT = true;
 export const LABEL_ANCHOR_RADIUS_PX = 1.5;
 export const LABEL_FONT_PX = 18;
 export const LABEL_MAX_ON_SCREEN = 8;
+
+/** Focused-constellation selection. */
+export const FOCUS_MAX_DEG = 14;
+export const FOCUS_HYSTERESIS_DEG = 2;
 
 /** Orientation smoothing time constant (quaternion nlerp low-pass). */
 export const SMOOTH_TAU_MS = 80;
@@ -74,8 +74,17 @@ export const HORIZON_SIN_CUT = -0.017;
  * straight-ahead axis. Defaults are 0 and the real values come from the hidden calibration
  * screen (persisted in localStorage under this key).
  */
-export const BORESIGHT_OFFSET_DEFAULT = { azDeg: 0, altDeg: 0 } as const;
+export const BORESIGHT_OFFSET_DEFAULT = { azDeg: 0, altDeg: 0, rollDeg: 0 } as const;
 
+/**
+ * If the sky comes up ROTATED on the glasses, the runtime is reporting orientation in a
+ * different axis convention than a phone does. That is a fixed rotation, so correcting it is
+ * a one-line change here — set the roll (degrees, usually a multiple of 90) and rebuild.
+ * A rotated sky is the failure this covers; a merely off-centre one is the align screen's job.
+ *
+ * Untested on hardware: the whole sensor path has only been driven with synthetic events.
+ */
+export const MOUNT_ROLL_DEG = 0;
 export const LS_KEY_OFFSET = 'astrolens.boresightOffset';
 export const LS_KEY_SKY_QUALITY = 'astrolens.skyQuality';
 export const LS_KEY_LOCATION = 'astrolens.location';

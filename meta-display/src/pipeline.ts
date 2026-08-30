@@ -26,7 +26,8 @@ export class Pipeline {
   /** Local sidereal time of the last update, radians. */
   lst = Number.NaN;
 
-  private readonly precess: Mat3 = mat3();
+  /** J2000 -> mean equinox of date. Exposed so the Moon can be carried into the same frame. */
+  readonly precess: Mat3 = mat3();
   private readonly enu: Mat3 = mat3();
   private readonly ground: Mat3 = mat3();
   private readonly offset: Mat3 = mat3();
@@ -38,20 +39,35 @@ export class Pipeline {
   }
 
   /**
-   * Display boresight sits `azDeg` right of and `altDeg` above the head's straight-ahead.
-   * A star dead ahead of the head then renders left of and below the display centre.
+   * Fixed correction between the head's straight-ahead and what the display actually shows:
+   * the boresight sits `azDeg` right of and `altDeg` above head-forward, with `rollDeg` of
+   * rotation about the view axis. A star dead ahead of the head then renders left of and
+   * below the display center.
+   *
+   * Roll matters for more than the panel's placement. A mounting-frame mismatch — the glasses
+   * reporting orientation in different axes than a phone would — is also just a fixed
+   * rotation, and composes here identically. Without a roll term such a frame could not be
+   * corrected at all, so this is the escape hatch if the sky comes up rotated on hardware.
    */
-  setBoresightOffset(azDeg: number, altDeg: number): void {
+  setBoresightOffset(azDeg: number, altDeg: number, rollDeg = 0): void {
     const a = azDeg * DEG;
     const b = altDeg * DEG;
-    // O = R_x(b) * R_y(-a): remaps head-view coords into display-view coords.
+    const r = rollDeg * DEG;
+    // Base = R_x(b) * R_y(-a): remaps head-view coords into display-view coords.
     const ca = Math.cos(a), sa = Math.sin(a);
     const cb = Math.cos(b), sb = Math.sin(b);
+    const m0 = ca,       m1 = 0,  m2 = -sa;
+    const m3 = -sb * sa, m4 = cb, m5 = -sb * ca;
+    const m6 = cb * sa,  m7 = sb, m8 = cb * ca;
+
+    // Then roll about the boresight, applied outermost so it turns the finished image.
+    const cr = Math.cos(r), sr = Math.sin(r);
     const o = this.offset;
-    o[0] = ca;       o[1] = 0;   o[2] = -sa;
-    o[3] = -sb * sa; o[4] = cb;  o[5] = -sb * ca;
-    o[6] = cb * sa;  o[7] = sb;  o[8] = cb * ca;
-    this.hasOffset = azDeg !== 0 || altDeg !== 0;
+    o[0] = cr * m0 - sr * m3; o[1] = cr * m1 - sr * m4; o[2] = cr * m2 - sr * m5;
+    o[3] = sr * m0 + cr * m3; o[4] = sr * m1 + cr * m4; o[5] = sr * m2 + cr * m5;
+    o[6] = m6;                o[7] = m7;                o[8] = m8;
+
+    this.hasOffset = azDeg !== 0 || altDeg !== 0 || rollDeg !== 0;
   }
 
   /** @param view ENU -> head-view rotation (rows: right, up, boresight). */

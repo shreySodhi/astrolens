@@ -144,6 +144,46 @@ describe('Pipeline', () => {
     }
   });
 
+  it('rolls the field about the boresight without moving what is centred', () => {
+    // A mounting-frame mismatch on the glasses would show up as a rotated sky, and roll is
+    // the only axis that can correct it — az/alt cannot express a rotation about the view.
+    const view = lookAt(vega, jd, lst);
+
+    const rolled = new Pipeline();
+    rolled.setBoresightOffset(0, 0, 90);
+    rolled.update(view, latRad, lonRad, WHEN);
+
+    // The star being aimed at is on the axis, so roll must leave it dead centre.
+    const centre = project(rolled, vega[0]!, vega[1]!, vega[2]!);
+    expect(centre.px).toBeCloseTo(CENTER_X, 6);
+    expect(centre.py).toBeCloseTo(CENTER_Y, 6);
+
+    // A star 3 degrees above centre should swing to 3 degrees beside it under 90 of roll.
+    const plain = new Pipeline();
+    plain.update(view, latRad, lonRad, WHEN);
+    const above = lookAt(vega, jd, lst, -3); // aim low so Vega sits high in frame
+    const p1 = new Pipeline();
+    p1.update(above, latRad, lonRad, WHEN);
+    const p2 = new Pipeline();
+    p2.setBoresightOffset(0, 0, 90);
+    p2.update(above, latRad, lonRad, WHEN);
+
+    const a = project(p1, vega[0]!, vega[1]!, vega[2]!);
+    const b = project(p2, vega[0]!, vega[1]!, vega[2]!);
+    const rA = Math.hypot(a.px - CENTER_X, a.py - CENTER_Y);
+    const rB = Math.hypot(b.px - CENTER_X, b.py - CENTER_Y);
+    expect(rB).toBeCloseTo(rA, 6); // distance from centre preserved
+    expect(a.py).toBeLessThan(CENTER_Y); // was above centre
+    expect(b.py).toBeCloseTo(CENTER_Y, 6); // now level with it
+    expect(Math.abs(b.px - CENTER_X)).toBeCloseTo(rA, 6);
+
+    // Rotation only.
+    const m = p2.total;
+    for (let r = 0; r < 3; r++) {
+      expect(Math.hypot(m[r * 3]!, m[r * 3 + 1]!, m[r * 3 + 2]!)).toBeCloseTo(1, 12);
+    }
+  });
+
   it('tracks the sky as time passes', () => {
     const view = lookAt(vega, jd, lst);
 

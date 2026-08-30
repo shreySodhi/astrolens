@@ -65,6 +65,8 @@ export interface SkyFrameInput {
   focused: number;
   /** Extra line under the HUD, e.g. calibration instructions. Empty for none. */
   banner: string;
+  /** Star names are clutter during a sighting task, and light that buys nothing. */
+  showLabels?: boolean;
 }
 
 export class SkyRenderer {
@@ -109,7 +111,7 @@ export class SkyRenderer {
     // Chrome is laid out first so star labels can treat it as occupied space, then drawn
     // last so it sits on top.
     const chrome = this.layoutChrome(frame);
-    this.drawLabels(frame, chrome.map((c) => c.box));
+    if (frame.showLabels !== false) this.drawLabels(frame, chrome.map((c) => c.box));
     this.drawReticle();
     this.drawChrome(chrome);
 

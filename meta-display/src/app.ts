@@ -4,12 +4,16 @@
  * State machine — every transition is reachable with the six keys the Neural Band produces
  * (arrows, Enter, Escape), because that is the entire input vocabulary of the device:
  *
- *   BOOT -> WELCOME -> SKY
- *                       |
- *                       \--- MENU     (Escape from the sky)
+ *   BOOT -> WELCOME -> CALIBRATE -> SKY
+ *                          ^          |
+ *                          \-- MENU <-/   (Escape from the sky)
  *
- * Settings live behind Escape rather than in front of the sky. The canvas renders only in
- * SKY; the rest are DOM, and the animation loop pauses while they are up.
+ * Launch goes welcome -> Moon calibration -> sky, because until the display has been sighted
+ * on a known object it does not know where it is really pointing. Settings live behind
+ * Escape rather than in front of the sky.
+ *
+ * The canvas renders only in SKY and CALIBRATE; the rest are DOM, and the animation loop
+ * pauses while they are up.
  */
 
 import './styles.css';
@@ -27,9 +31,11 @@ import { requestLocation, type ObserverLocation } from './geolocate.js';
 import { SkyRenderer, buildLabelCandidates } from './screens/sky.js';
 import { WelcomeScreen } from './screens/welcome.js';
 import { MenuScreen } from './screens/menu.js';
-import { applyCss, brightnessLabel, brightnessLevel, setBrightnessLevel } from './theme.js';
+import { MoonCalibration, type MoonState } from './screens/calibrate.js';
+import { applyCss, brightnessLabel, brightnessLevel, ink, setBrightnessLevel } from './theme.js';
 import {
-  BORESIGHT_OFFSET_DEFAULT, H_FOV_DEG, LS_KEY_OFFSET, LS_KEY_SKY_QUALITY, VIEW,
+  BORESIGHT_OFFSET_DEFAULT, CENTER_X, CENTER_Y, H_FOV_DEG, MOUNT_ROLL_DEG,
+  LS_KEY_OFFSET, LS_KEY_SKY_QUALITY, VIEW,
 } from './config.js';
 
 const DEG = Math.PI / 180;
@@ -37,11 +43,12 @@ const PAN_RATE = 45 * DEG; // radians/second while an arrow is held in mock mode
 const WEATHER_REFRESH_MS = 15 * 60 * 1000;
 const CONDITIONS_REFRESH_MS = 10 * 1000;
 
-type Screen = 'boot' | 'welcome' | 'sky' | 'menu' | 'error';
+type Screen = 'boot' | 'welcome' | 'calibrate' | 'sky' | 'menu' | 'error';
 
 interface Offset {
   azDeg: number;
   altDeg: number;
+  rollDeg: number;
 }
 
 function loadOffset(): Offset {
@@ -50,13 +57,18 @@ function loadOffset(): Offset {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<Offset>;
       if (typeof parsed.azDeg === 'number' && typeof parsed.altDeg === 'number') {
-        return { azDeg: parsed.azDeg, altDeg: parsed.altDeg };
+        return {
+          azDeg: parsed.azDeg,
+          altDeg: parsed.altDeg,
+          // Roll predates no stored value, so fall back to the build-time correction.
+          rollDeg: typeof parsed.rollDeg === 'number' ? parsed.rollDeg : MOUNT_ROLL_DEG,
+        };
       }
     }
   } catch {
     // fall through to defaults
   }
-  return { ...BORESIGHT_OFFSET_DEFAULT };
+  return { ...BORESIGHT_OFFSET_DEFAULT, rollDeg: MOUNT_ROLL_DEG };
 }
 
 function loadQuality(): SkyQuality {
@@ -82,6 +94,8 @@ class App {
   private sky!: SkyRenderer;
   private welcome!: WelcomeScreen;
   private menu!: MenuScreen;
+  private readonly calibration = new MoonCalibration();
+  private moon: MoonState | null = null;
 
   private quality: SkyQuality = loadQuality();
   private offset: Offset = loadOffset();
@@ -130,11 +144,12 @@ class App {
     this.sky = new SkyRenderer(
       this.ctx, this.catalog, this.projector, this.stamper, buildLabelCandidates(this.catalog),
     );
-    this.pipeline.setBoresightOffset(this.offset.azDeg, this.offset.altDeg);
+    this.pipeline.setBoresightOffset(this.offset.azDeg, this.offset.altDeg, this.offset.rollDeg);
 
-    this.welcome = new WelcomeScreen(() => void this.beginSky());
+    this.welcome = new WelcomeScreen(() => void this.beginCalibration());
     this.menu = new MenuScreen(this.quality, {
       onResume: () => this.setScreen('sky', null),
+      onRecalibrate: () => void this.beginCalibration(),
       onQualityChange: (q) => {
         this.quality = q;
         this.refreshConditions(true);
@@ -172,7 +187,7 @@ class App {
   private setScreen(screen: Screen, node: HTMLElement | null): void {
     this.screen = screen;
     this.screenHost.replaceChildren(...(node ? [node] : []));
-    const wantsLoop = screen === 'sky';
+    const wantsLoop = screen === 'sky' || screen === 'calibrate';
     if (wantsLoop && this.rafId === 0) {
       this.lastFrameMs = performance.now();
       this.rafId = requestAnimationFrame((t) => this.frame(t));
@@ -191,9 +206,18 @@ class App {
     this.menu.activate();
   }
 
-  private async beginSky(): Promise<void> {
+  /**
+   * Enter calibration with the correction zeroed, so the pipeline reports raw sensor pointing
+   * and the solve measures the whole error rather than whatever is left of it.
+   */
+  private async beginCalibration(): Promise<void> {
     await this.orientation.start();
-    this.setScreen('sky', null);
+    this.pipeline.setBoresightOffset(0, 0, this.offset.rollDeg);
+    this.setScreen('calibrate', null);
+  }
+
+  private applyOffset(): void {
+    this.pipeline.setBoresightOffset(this.offset.azDeg, this.offset.altDeg, this.offset.rollDeg);
   }
 
   private showMessage(title: string, body: string): void {
@@ -235,6 +259,10 @@ class App {
         this.menu.handleKey(key);
         return;
 
+      case 'calibrate':
+        this.handleCalibrateKey(key);
+        return;
+
       case 'sky':
         if (key === 'Escape') this.goMenu();
         else if (this.orientation.mode === 'sensor' && (key === 'ArrowUp' || key === 'ArrowDown')) {
@@ -250,6 +278,34 @@ class App {
 
       default:
         return;
+    }
+  }
+
+  /**
+   * Enter accepts the current aim as the Moon being centred, and solves the correction from
+   * it. Escape leaves whatever was saved before untouched.
+   */
+  private handleCalibrateKey(key: string): void {
+    if (key === 'Enter') {
+      const solved = this.moon?.usable
+        ? this.calibration.solve(this.pipeline, this.moon.vec)
+        : null;
+      if (solved) {
+        this.offset = { ...this.offset, azDeg: solved.azDeg, altDeg: solved.altDeg };
+        try {
+          localStorage.setItem(LS_KEY_OFFSET, JSON.stringify(this.offset));
+        } catch {
+          // not persisted, but still active this session
+        }
+      }
+      this.applyOffset();
+      this.setScreen('sky', null);
+      return;
+    }
+    if (key === 'Escape') {
+      this.offset = loadOffset();
+      this.applyOffset();
+      this.setScreen('sky', null);
     }
   }
 
@@ -290,8 +346,11 @@ class App {
     const dt = Math.min(100, tMs - this.lastFrameMs);
     this.lastFrameMs = tMs;
 
-    // Mock mode (desktop / simulator): held arrows pan the gaze.
-    if (this.orientation.mode !== 'sensor' && this.screen === 'sky') {
+    // Mock mode (desktop / simulator): held arrows pan the gaze. Calibration needs this
+    // too, since without a sensor there is no other way to aim at the Moon.
+    const canLook = this.orientation.mode !== 'sensor' &&
+      (this.screen === 'sky' || this.screen === 'calibrate');
+    if (canLook) {
       const step = (dt / 1000) * PAN_RATE;
       let dAz = 0, dAlt = 0;
       if (this.held.has('ArrowLeft')) dAz -= step;
@@ -308,6 +367,11 @@ class App {
     this.refreshConditions();
     void this.refreshWeather();
 
+    if (this.screen === 'calibrate') {
+      this.renderCalibrate();
+      return;
+    }
+
     this.projector.projectVertices(this.pipeline.total, this.pipeline.upJ2000);
     this.focused = this.projector.updateFocus();
     this.sky.render({
@@ -318,6 +382,36 @@ class App {
       focused: this.focused,
       banner: tMs < this.brightnessToastUntil ? `brightness · ${brightnessLabel()}` : '',
     });
+  }
+
+  /** Calibration view: the star field, crosshairs, and the Moon target over the top. */
+  private renderCalibrate(): void {
+    this.moon = this.calibration.state(
+      this.pipeline, this.location.latDeg * DEG, this.location.lonDeg * DEG,
+    );
+
+    this.projector.projectVertices(this.pipeline.total, this.pipeline.upJ2000);
+    this.sky.render({
+      view: this.orientation.view,
+      total: this.pipeline.total,
+      up: this.pipeline.upJ2000,
+      conditions: this.conditions,
+      focused: -1,
+      banner: 'calibration',
+      showLabels: false,
+    });
+
+    // Longer crosshairs than the sky reticle: this is a sighting task, not a hint.
+    const ctx = this.ctx;
+    ctx.fillStyle = ink('reticle');
+    for (let d = 12; d < 56; d += 6) {
+      ctx.fillRect(CENTER_X + d, CENTER_Y - 1, 2, 2);
+      ctx.fillRect(CENTER_X - d, CENTER_Y - 1, 2, 2);
+      ctx.fillRect(CENTER_X - 1, CENTER_Y + d, 2, 2);
+      ctx.fillRect(CENTER_X - 1, CENTER_Y - d, 2, 2);
+    }
+
+    this.calibration.drawOverlay(ctx, this.pipeline, this.projector, this.stamper, this.moon);
   }
 
   /**

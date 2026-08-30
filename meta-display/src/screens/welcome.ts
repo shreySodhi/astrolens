@@ -26,6 +26,8 @@ export class WelcomeScreen {
           the sky to raise it.</div>
         <div class="note"><b>Right eye only.</b> The display sits in the right lens. Sight
           with your right eye and close the left.</div>
+        <div class="note"><b>Next: aim at the Moon</b> once, so the display learns where it
+          is really pointing.</div>
       </div>
       <button class="focusable" id="welcome-go">Enter · begin</button>
     `;

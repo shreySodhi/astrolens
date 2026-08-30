@@ -1,7 +1,8 @@
 /**
  * Settings menu, reached with Escape from the sky.
  *
- * Holds the two settings that change what the display emits. Pure DOM — the canvas stays black underneath.
+ * Holds the two settings that change what the display emits, plus a way back into Moon
+ * calibration. Pure DOM — the canvas stays black underneath.
  */
 
 import { SKY_QUALITIES, type SkyQuality } from '../visibility.js';
@@ -9,6 +10,7 @@ import { BRIGHTNESS_LEVELS, brightnessLabel, brightnessLevel, setBrightnessLevel
 
 export interface MenuCallbacks {
   onResume: () => void;
+  onRecalibrate: () => void;
   onQualityChange: (q: SkyQuality) => void;
   onBrightnessChange: () => void;
 }
@@ -47,6 +49,7 @@ export class MenuScreen {
         <span class="selector-arrows">►</span>
       </button>
       <button class="focusable" id="menu-resume">Back to sky</button>
+      <button class="focusable subtle" id="menu-recalibrate">Recalibrate on the Moon</button>
       <div class="status-line" id="menu-status"></div>
       <div class="status-line" id="menu-conditions"></div>
     `;
@@ -56,7 +59,8 @@ export class MenuScreen {
     const brightness = this.element.querySelector<HTMLButtonElement>('#menu-brightness')!;
     const quality = this.element.querySelector<HTMLButtonElement>('#menu-quality')!;
     const resume = this.element.querySelector<HTMLButtonElement>('#menu-resume')!;
-    this.rows = [brightness, quality, resume];
+    const recalibrate = this.element.querySelector<HTMLButtonElement>('#menu-recalibrate')!;
+    this.rows = [brightness, quality, resume, recalibrate];
 
     this.registerSelector(brightness, (dir) => {
       setBrightnessLevel(brightnessLevel() + dir);
@@ -71,6 +75,7 @@ export class MenuScreen {
     });
 
     resume.addEventListener('click', () => cb.onResume());
+    recalibrate.addEventListener('click', () => cb.onRecalibrate());
     this.render();
   }
 
