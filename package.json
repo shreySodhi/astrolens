@@ -4,11 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Point-at-the-sky constellation guides for smart glasses, over one shared astronomy engine",
-  "workspaces": [
-    "core",
-    "even-g2",
-    "meta-display"
-  ],
+  "workspaces": ["core", "even-g2", "meta-display"],
   "scripts": {
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present"
