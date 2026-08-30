@@ -209,9 +209,17 @@ export class SkyRenderer {
       add(frame.banner, 16, ink('hud'), CENTER_X, 52, true);
     }
 
-    // Focus plate: the constellation under the boresight.
+    // Focus plate: the constellation under the boresight, named by its IAU three-letter
+    // abbreviation, the same way the G2 build names it.
+    //
+    // Constellation names are the one label on this display with a standard short form, and
+    // they are also the widest: "Camelopardalis" runs 163px, over a quarter of the screen,
+    // against 32px for "Cam". Star names have no equivalent — the IAU three-letter codes name
+    // constellations, not stars — so those stay written out in full, which is just as well,
+    // since naming the star is the whole point of the display. The full constellation name and
+    // its genitive are one Enter away in the lore view.
     if (frame.focused >= 0) {
-      add(cat.constellations[frame.focused]!.name, 24, ink('lineFocus'), CENTER_X, 556, true);
+      add(cat.constellations[frame.focused]!.abbr, 24, ink('lineFocus'), CENTER_X, 556, true);
       add('Enter · lore', 16, ink('hud'), CENTER_X, 582, true);
     } else if (frame.conditions.sunAltRad * RAD > 0) {
       add('daylight — stars hidden', 16, ink('hud'), CENTER_X, 582, true);

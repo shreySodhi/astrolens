@@ -121,6 +121,13 @@ star itself — no icon, no dot. The real star is right there through the glass;
 display's only job. There is no reticle either: it belongs to calibration, and afterwards it
 would only mark a spot nothing is at.
 
+The constellation is named by its IAU three-letter abbreviation, matching the G2 build.
+Constellation names are the one label here with a standard short form, and also the widest —
+"Camelopardalis" runs 163px, over a quarter of the 600px display, against 32px for "Cam". Star
+names have no equivalent, since the three-letter codes name constellations rather than stars, so
+those stay written out; naming the star is the point. The full name and its genitive are one
+Enter away.
+
 ### Lore
 
 <p align="center">
@@ -360,7 +367,7 @@ npm workspaces. From the repository root:
 
 ```bash
 npm install        # installs all three workspaces
-npm test           # 146 tests
+npm test           # 149 tests
 npm run typecheck
 ```
 
@@ -418,7 +425,7 @@ Both freeze the clock and location and inject orientation, so runs are reproduci
 
 ## Testing
 
-146 tests: 55 for the engine, 55 for the G2 renderer, 36 for the Meta build. They are pinned to
+149 tests: 55 for the engine, 55 for the G2 renderer, 39 for the Meta build. They are pinned to
 **structural invariants rather than golden values**, so they survive refactoring and a sign error
 cannot hide behind a number someone once recorded.
 

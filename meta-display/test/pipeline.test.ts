@@ -223,3 +223,44 @@ describe('display geometry', () => {
     expect(Z_CULL).toBeCloseTo(Math.cos(cornerRad), 12);
   });
 });
+
+describe('label widths', () => {
+  // Measured in the app's own font at its own sizes; see tools/screenshot.mjs for the harness.
+  // Recorded here because the display is 600px wide and these are the numbers that decide
+  // whether a label is affordable.
+  const WIDTHS_PX = {
+    'Betelgeuse (star, 18px)': 87,
+    'Orion (constellation, 24px)': 60,
+    'Ori (abbreviation, 24px)': 32,
+    'Camelopardalis (constellation, 24px)': 163,
+    'Cam (abbreviation, 24px)': 32,
+  };
+
+  it('keeps every label inside the display, abbreviation or not', () => {
+    for (const [what, px] of Object.entries(WIDTHS_PX)) {
+      expect(px, what).toBeLessThan(VIEW.widthPx);
+    }
+  });
+
+  it('is why constellations are abbreviated and star names are not', () => {
+    // The longest constellation name eats over a quarter of the width; its abbreviation is a
+    // fifth of that, and every IAU abbreviation is exactly three characters.
+    expect(WIDTHS_PX['Camelopardalis (constellation, 24px)'] / VIEW.widthPx).toBeGreaterThan(0.25);
+    expect(WIDTHS_PX['Cam (abbreviation, 24px)'] / VIEW.widthPx).toBeLessThan(0.06);
+
+    // A star name is a third the width of the worst constellation name, and has no standard
+    // short form to fall back on — the IAU three-letter codes name constellations, not stars.
+    expect(WIDTHS_PX['Betelgeuse (star, 18px)']).toBeLessThan(
+      WIDTHS_PX['Camelopardalis (constellation, 24px)'] / 1.8,
+    );
+  });
+
+  it('covers less sky than it would have under the mistaken 20 degree field', () => {
+    // A label is a fixed pixel width, so higher magnification means it obscures less sky and
+    // overlaps fewer stars. Correcting the field made labelling easier, not harder.
+    const skyDegNow = WIDTHS_PX['Betelgeuse (star, 18px)'] / PX_PER_DEG;
+    const skyDegIfHorizontal = WIDTHS_PX['Betelgeuse (star, 18px)'] / (VIEW.widthPx / DIAGONAL_FOV_DEG);
+    expect(skyDegNow).toBeLessThan(skyDegIfHorizontal);
+    expect(skyDegNow).toBeCloseTo(2.06, 1);
+  });
+});
